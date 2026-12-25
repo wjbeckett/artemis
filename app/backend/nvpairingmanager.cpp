@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 
+#include <openssl/asn1.h>
 #include <openssl/bio.h>
 #include <openssl/rand.h>
 #include <openssl/pem.h>
@@ -10,6 +11,15 @@
 #include <openssl/evp.h>
 
 #define REQUEST_TIMEOUT_MS 5000
+
+static const char* asn1StringData(const ASN1_STRING* value)
+{
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+    return reinterpret_cast<const char*>(value->data);
+#else
+    return reinterpret_cast<const char*>(ASN1_STRING_get0_data(value));
+#endif
+}
 
 NvPairingManager::NvPairingManager(NvComputer* computer) :
     m_Http(computer)
@@ -124,7 +134,7 @@ NvPairingManager::getSignatureFromPemCert(const QByteArray& certificate)
     X509_get0_signature(&asnSignature, NULL, cert);
 #endif
 
-    QByteArray signature(reinterpret_cast<char*>(asnSignature->data), asnSignature->length);
+    QByteArray signature(asn1StringData(asnSignature), ASN1_STRING_length(asnSignature));
 
     X509_free(cert);
 
@@ -278,7 +288,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
 #endif
 
     challengeResponse.append(challengeResponseData.data() + hashLength, 16);
-    challengeResponse.append(reinterpret_cast<char*>(asnSignature->data), asnSignature->length);
+    challengeResponse.append(asn1StringData(asnSignature), ASN1_STRING_length(asnSignature));
     challengeResponse.append(clientSecretData);
 
     QByteArray paddedHash = QCryptographicHash::hash(challengeResponse, hashAlgo);
